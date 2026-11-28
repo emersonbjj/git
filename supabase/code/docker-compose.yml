@@ -378,7 +378,9 @@ services:
 
       #----- CACHE
       REDIS_URL: "${REDIS_URL}"
-      
+
+       TURNSTILE_SECRET: "${TURNSTILE_SECRET}"
+       
     command: [ "start", "--main-service", "/home/deno/functions/main" ]
 
   db:
