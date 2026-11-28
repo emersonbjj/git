@@ -379,7 +379,15 @@ services:
       #----- CACHE
       REDIS_URL: "${REDIS_URL}"
 
-       TURNSTILE_SECRET: "${TURNSTILE_SECRET}"
+      TURNSTILE_SECRET: "${TURNSTILE_SECRET}"
+      #----- REMOTE
+      
+      RUSTDESK_API_URL: "${RUSTDESK_API_URL}"
+      RUSTDESK_API_USER: "${RUSTDESK_API_USER}"
+      RUSTDESK_API_PASSWORD: "${RUSTDESK_API_PASSWORD}"
+      RUSTDESK_SERVER_HOST: "${RUSTDESK_SERVER_HOST}"
+      RUSTDESK_PUBLIC_KEY: "${RUSTDESK_PUBLIC_KEY}"
+      RUSTDESK_INSTALLER_BASE_URL: "${RUSTDESK_INSTALLER_BASE_URL}"
        
     command: [ "start", "--main-service", "/home/deno/functions/main" ]
 
