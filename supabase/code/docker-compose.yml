@@ -388,6 +388,9 @@ services:
       RUSTDESK_SERVER_HOST: "${RUSTDESK_SERVER_HOST}"
       RUSTDESK_PUBLIC_KEY: "${RUSTDESK_PUBLIC_KEY}"
       RUSTDESK_INSTALLER_BASE_URL: "${RUSTDESK_INSTALLER_BASE_URL}"
+
+      #Public
+      PUBLIC_SUPABASE_URL: ${API_EXTERNAL_URL}
        
     command: [ "start", "--main-service", "/home/deno/functions/main" ]
 
