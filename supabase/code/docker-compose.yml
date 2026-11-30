@@ -2,6 +2,13 @@
 # Host compartilhado: 6 vCPU / 7,9 GB (Evolution, Alloy, Easypanel, Redis, RustDesk sob demanda).
 # Uso medido: Supabase ~1,6 GB RAM; db ~50% CPU; resto quase ocioso.
 # Linhas marcadas com "OTIMIZ" são as mudanças em relação ao compose anterior.
+#
+# Linhas marcadas com "RAIZ-DNS" (2026-11-30): causa raiz dos "DNS resolution
+# failed" do Kong e "name resolution failed" das functions. Em cada deploy a
+# stack era recriada e o Kong subia antes de rest/realtime/auth; o DNS do
+# Docker respondia "não existe" e o Kong guardava a resposta negativa em
+# cache. Correção: (1) Kong só sobe com db/auth/realtime/storage saudáveis e
+# rest/functions iniciados; (2) cache negativo de DNS do Kong em 1s.
 
 name: supabase
 
@@ -59,6 +66,24 @@ services:
         limits:
           cpus: "1.0"            # OTIMIZ: era 0.5
           memory: 512M           # OTIMIZ: era 1G (consumia 557M só por causa dos buffers 64x160k)
+    # RAIZ-DNS: ordem de subida. O Kong é a porta de entrada de tudo (inclusive
+    # das functions via SUPABASE_URL=http://kong:8000) e era o primeiro a subir.
+    # rest e functions não têm shell/curl na imagem para healthcheck → service_started;
+    # o TTL negativo curto abaixo cobre os segundos até aceitarem conexão.
+    # meta/studio ficam de fora: estão no profile "admin" e não sobem em produção.
+    depends_on:
+      db:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+      realtime:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      rest:
+        condition: service_started
+      functions:
+        condition: service_started
     volumes:
       # https://github.com/supabase/supabase/issues/12661
       - ./volumes/api/kong.yml:/home/kong/temp.yml:ro,z
@@ -74,6 +99,9 @@ services:
       KONG_PROXY_ACCESS_LOG: "off"                           # OTIMIZ: erros continuam no error log
       # https://github.com/supabase/cli/issues/14
       KONG_DNS_ORDER: LAST,A,CNAME
+      KONG_DNS_NOT_FOUND_TTL: "1"    # RAIZ-DNS: "não existe" vale 1s (padrão 30s) — container recém-criado resolve quase na hora
+      KONG_DNS_ERROR_TTL: "1"        # RAIZ-DNS: erro do servidor DNS também não fica preso no cache
+      KONG_DNS_STALE_TTL: "60"       # RAIZ-DNS: DNS falhou com registro antigo em mãos → usa o antigo por até 60s em vez de 503
       KONG_PLUGINS: request-transformer,cors,key-auth,acl,basic-auth
       KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 160k
       KONG_NGINX_PROXY_PROXY_BUFFERS: 16 160k                # OTIMIZ: era 64 160k
@@ -107,6 +135,8 @@ services:
       timeout: 10s
       interval: 30s
       retries: 3
+      start_period: 20s          # RAIZ-DNS: tempo de boot sem contar como falha
+      start_interval: 2s         # RAIZ-DNS: no boot checa a cada 2s → Kong não espera 30s à toa
     depends_on:
       db:
         # Disable this if you are using an external Postgres database
@@ -228,6 +258,8 @@ services:
       timeout: 10s
       interval: 30s
       retries: 3
+      start_period: 30s          # RAIZ-DNS: boot do Erlang + seed do tenant
+      start_interval: 2s         # RAIZ-DNS
     environment:
       PORT: 4000
       DB_HOST: ${POSTGRES_HOST}
@@ -272,6 +304,8 @@ services:
       timeout: 10s
       interval: 30s
       retries: 3
+      start_period: 20s          # RAIZ-DNS
+      start_interval: 2s         # RAIZ-DNS
     depends_on:
       db:
         # Disable this if you are using an external Postgres database
@@ -351,6 +385,10 @@ services:
         limits:
           cpus: "2.0"            # OTIMIZ: era 1.0 (edge-router + webhooks + workers no mesmo processo)
           memory: 1536M          # OTIMIZ: era 4G (usa ~310M)
+    # RAIZ-DNS: os workers abrem conexão direta (SUPABASE_DB_URL) logo no boot.
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - ./volumes/functions:/home/deno/functions:Z
     environment:
@@ -428,6 +466,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
     shm_size: 256m               # OTIMIZ: padrão do Docker é 64M; consultas paralelas/hash usam /dev/shm
+    stop_grace_period: 60s       # RAIZ-DNS: shutdown limpo (padrão 10s → SIGKILL no meio do checkpoint)
     deploy:
       resources:
         limits:
@@ -456,6 +495,8 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 30s          # RAIZ-DNS: recovery do WAL após restart não conta como falha
+      start_interval: 2s         # RAIZ-DNS: no boot checa a cada 2s → dependentes não esperam 30s à toa
     environment:
       POSTGRES_HOST: /var/run/postgresql
       PGPORT: ${POSTGRES_PORT}
