@@ -1,17 +1,24 @@
-# Usage
-#   Start:              docker compose up
-#   With helpers:       docker compose -f docker-compose.yml -f ./dev/docker-compose.dev.yml up
-#   Stop:               docker compose down
-#   Destroy:            docker compose -f docker-compose.yml -f ./dev/docker-compose.dev.yml down -v --remove-orphans
-#   Reset everything:  ./reset.sh
+# OrvionHub — Supabase self-hosted (Easypanel) — compose otimizado em 2026-11-30
+# Host compartilhado: 6 vCPU / 7,9 GB (Evolution, Alloy, Easypanel, Redis, RustDesk sob demanda).
+# Uso medido: Supabase ~1,6 GB RAM; db ~50% CPU; resto quase ocioso.
+# Linhas marcadas com "OTIMIZ" são as mudanças em relação ao compose anterior.
 
 name: supabase
+
+# OTIMIZ: rotação de log em todos os serviços (sem isso o json-file cresce sem limite e o Alloy relê tudo)
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
 
   studio:
     image: supabase/studio:2025.05.19-sha-3487831
     restart: unless-stopped
+    profiles: ["admin"]          # OTIMIZ: não sobe em produção (estava estrangulado 57% sem uso). Subir: docker compose --profile admin up -d studio meta
+    logging: *default-logging
     deploy:
       resources:
         limits:
@@ -46,24 +53,30 @@ services:
   kong:
     image: kong:2.8.1
     restart: unless-stopped
+    logging: *default-logging
     deploy:
       resources:
         limits:
-          cpus: "0.5"
-          memory: 1G
+          cpus: "1.0"            # OTIMIZ: era 0.5
+          memory: 512M           # OTIMIZ: era 1G (consumia 557M só por causa dos buffers 64x160k)
     volumes:
       # https://github.com/supabase/supabase/issues/12661
       - ./volumes/api/kong.yml:/home/kong/temp.yml:ro,z
     environment:
       KONG_DATABASE: "off"
       KONG_DECLARATIVE_CONFIG: /home/kong/kong.yml
-      KONG_UPSTREAM_KEEPALIVE_IDLE_TIMEOUT: "20"
+      KONG_NGINX_WORKER_PROCESSES: "2"                       # OTIMIZ: era auto = 6 workers dentro do limite de CPU
+      KONG_UPSTREAM_KEEPALIVE_IDLE_TIMEOUT: "20"             # < 30s do PostgREST (evita 104 reset)
       KONG_UPSTREAM_KEEPALIVE_MAX_REQUESTS: "1000"
+      KONG_UPSTREAM_KEEPALIVE_POOL_SIZE: "120"               # OTIMIZ
+      KONG_NGINX_PROXY_PROXY_NEXT_UPSTREAM: "error timeout http_502"  # OTIMIZ: GET reenviado se a conexão reaproveitada morrer
+      KONG_NGINX_PROXY_CLIENT_BODY_BUFFER_SIZE: "2m"         # OTIMIZ: acaba com ~1.000/dia "buffered to a temporary file"
+      KONG_PROXY_ACCESS_LOG: "off"                           # OTIMIZ: erros continuam no error log
       # https://github.com/supabase/cli/issues/14
       KONG_DNS_ORDER: LAST,A,CNAME
       KONG_PLUGINS: request-transformer,cors,key-auth,acl,basic-auth
       KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 160k
-      KONG_NGINX_PROXY_PROXY_BUFFERS: 64 160k
+      KONG_NGINX_PROXY_PROXY_BUFFERS: 16 160k                # OTIMIZ: era 64 160k
       SUPABASE_ANON_KEY: ${ANON_KEY}
       SUPABASE_SERVICE_KEY: ${SERVICE_ROLE_KEY}
       DASHBOARD_USERNAME: ${DASHBOARD_USERNAME}
@@ -75,11 +88,12 @@ services:
   auth:
     image: supabase/gotrue:v2.172.1
     restart: unless-stopped
+    logging: *default-logging
     deploy:
       resources:
         limits:
           cpus: "0.5"
-          memory: 512M
+          memory: 256M           # OTIMIZ: era 512M (usa ~15M)
     healthcheck:
       test:
         [
@@ -160,10 +174,11 @@ services:
   rest:
     image: postgrest/postgrest:v12.2.12
     restart: unless-stopped
+    logging: *default-logging
     deploy:
       resources:
         limits:
-          cpus: "0.5"
+          cpus: "1.0"            # OTIMIZ: era 0.5
           memory: 512M
     depends_on:
       db:
@@ -177,17 +192,22 @@ services:
       PGRST_DB_USE_LEGACY_GUCS: "false"
       PGRST_APP_SETTINGS_JWT_SECRET: ${JWT_SECRET}
       PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY}
+      PGRST_DB_POOL: "20"                       # OTIMIZ: padrão 10 (11 conexões abertas hoje)
+      PGRST_DB_POOL_ACQUISITION_TIMEOUT: "10"   # OTIMIZ
+      PGRST_DB_POOL_MAX_IDLETIME: "60"          # OTIMIZ
+      PGRST_JWT_CACHE_MAX_LIFETIME: "3600"      # OTIMIZ: não revalida o mesmo JWT a cada requisição
     command: [ "postgrest" ]
 
   realtime:
     # This container name looks inconsistent but is correct because realtime constructs tenant id by parsing the subdomain
     image: supabase/realtime:v2.34.47
     restart: unless-stopped
+    logging: *default-logging
     deploy:
       resources:
         limits:
           cpus: "1.0"
-          memory: 1G
+          memory: 512M           # OTIMIZ: era 1G (usa ~50M)
     depends_on:
       db:
         # Disable this if you are using an external Postgres database
@@ -231,11 +251,12 @@ services:
   storage:
     image: supabase/storage-api:v1.22.17
     restart: unless-stopped
+    logging: *default-logging
     deploy:
       resources:
         limits:
           cpus: "1.0"
-          memory: 1G
+          memory: 512M           # OTIMIZ: era 1G (usa ~80M; uploads são stream)
     volumes:
       - /storage/supabase/storage:/var/lib/storage:z
     healthcheck:
@@ -278,6 +299,7 @@ services:
   imgproxy:
     image: darthsim/imgproxy:v3.8.0
     restart: unless-stopped
+    logging: *default-logging
     deploy:
       resources:
         limits:
@@ -295,15 +317,19 @@ services:
       IMGPROXY_LOCAL_FILESYSTEM_ROOT: /
       IMGPROXY_USE_ETAG: "true"
       IMGPROXY_ENABLE_WEBP_DETECTION: ${IMGPROXY_ENABLE_WEBP_DETECTION}
+      IMGPROXY_CONCURRENCY: "2"            # OTIMIZ: padrão = nº de CPUs do host (6) dentro de 0,5 CPU
+      IMGPROXY_MAX_SRC_RESOLUTION: "40"    # OTIMIZ: recusa imagens gigantes (>40 MP) que estouram memória
 
   meta:
     image: supabase/postgres-meta:v0.89.0
     restart: unless-stopped
+    profiles: ["admin"]          # OTIMIZ: só o studio usa
+    logging: *default-logging
     deploy:
       resources:
         limits:
           cpus: "0.5"
-          memory: 512M
+          memory: 256M           # OTIMIZ: era 512M
     depends_on:
       db:
         # Disable this if you are using an external Postgres database
@@ -319,11 +345,12 @@ services:
   functions:
     image: supabase/edge-runtime:v1.67.4
     restart: unless-stopped
+    logging: *default-logging
     deploy:
       resources:
         limits:
-          cpus: "1.0"
-          memory: 4G
+          cpus: "2.0"            # OTIMIZ: era 1.0 (edge-router + webhooks + workers no mesmo processo)
+          memory: 1536M          # OTIMIZ: era 4G (usa ~310M)
     volumes:
       - ./volumes/functions:/home/deno/functions:Z
     environment:
@@ -383,7 +410,7 @@ services:
 
       TURNSTILE_SECRET: "${TURNSTILE_SECRET}"
       #----- REMOTE
-      
+
       RUSTDESK_API_URL: "${RUSTDESK_API_URL}"
       RUSTDESK_API_USER: "${RUSTDESK_API_USER}"
       RUSTDESK_API_PASSWORD: "${RUSTDESK_API_PASSWORD}"
@@ -393,17 +420,19 @@ services:
 
       #Public
       PUBLIC_SUPABASE_URL: ${API_EXTERNAL_URL}
-       
+
     command: [ "start", "--main-service", "/home/deno/functions/main" ]
 
   db:
     image: supabase/postgres:15.8.1.060
     restart: unless-stopped
+    logging: *default-logging
+    shm_size: 256m               # OTIMIZ: padrão do Docker é 64M; consultas paralelas/hash usam /dev/shm
     deploy:
       resources:
         limits:
           cpus: "2.0"
-          memory: 5G
+          memory: 2560M          # OTIMIZ: era 5G (teto realista num host compartilhado de 8 GB)
     volumes:
       - ./volumes/db/realtime.sql:/docker-entrypoint-initdb.d/migrations/99-realtime.sql:Z
       # Must be superuser to create event trigger
@@ -437,24 +466,42 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXP: ${JWT_EXPIRY}
+    # OTIMIZ: antes rodava com config de fábrica (shared_buffers/effective_cache_size 128MB, random_page_cost 4)
+    #   shared_buffers 512MB        era 128MB (exige restart)
+    #   effective_cache_size 2GB    era 128MB (só estimativa do planner; não reserva RAM)
+    #   work_mem 6MB                era 4MB
+    #   maintenance_work_mem 128MB  era 64MB
+    #   random_page_cost 2          era 4   (disco da VPS reporta ROTA=1; meio-termo. Se o provedor confirmar SSD/NVMe: 1.1)
+    #   effective_io_concurrency 50 era 1   (se SSD/NVMe confirmado: 200)
+    #   wal_buffers 16MB / checkpoint_completion_target 0.9 / max_wal_size 2GB: menos picos de I/O em escrita
+    #   idle_in_transaction_session_timeout 5min: transação esquecida não segura locks/conexões
     command:
       [
         "postgres",
-        "-c",
-        "config_file=/etc/postgresql/postgresql.conf",
-        "-c",
-        "log_min_messages=fatal" # prevents Realtime polling queries from appearing in logs
+        "-c", "config_file=/etc/postgresql/postgresql.conf",
+        "-c", "log_min_messages=fatal",
+        "-c", "shared_buffers=512MB",
+        "-c", "effective_cache_size=2GB",
+        "-c", "work_mem=6MB",
+        "-c", "maintenance_work_mem=128MB",
+        "-c", "random_page_cost=2",
+        "-c", "effective_io_concurrency=50",
+        "-c", "wal_buffers=16MB",
+        "-c", "checkpoint_completion_target=0.9",
+        "-c", "max_wal_size=2GB",
+        "-c", "idle_in_transaction_session_timeout=300000"
       ]
 
   # Update the DATABASE_URL if you are using an external Postgres database
   supavisor:
     image: supabase/supavisor:2.5.1
     restart: unless-stopped
+    logging: *default-logging
     deploy:
       resources:
         limits:
-          cpus: "1.0"
-          memory: 1G
+          cpus: "0.5"            # OTIMIZ: era 1.0 (usa <1%)
+          memory: 512M           # OTIMIZ: era 1G (usa ~32M)
     volumes:
       - ./volumes/pooler/pooler.exs:/etc/pooler/pooler.exs:ro,z
     healthcheck:
