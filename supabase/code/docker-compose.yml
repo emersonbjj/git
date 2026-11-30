@@ -57,6 +57,8 @@ services:
     environment:
       KONG_DATABASE: "off"
       KONG_DECLARATIVE_CONFIG: /home/kong/kong.yml
+      KONG_UPSTREAM_KEEPALIVE_IDLE_TIMEOUT: "20"
+      KONG_UPSTREAM_KEEPALIVE_MAX_REQUESTS: "1000"
       # https://github.com/supabase/cli/issues/14
       KONG_DNS_ORDER: LAST,A,CNAME
       KONG_PLUGINS: request-transformer,cors,key-auth,acl,basic-auth
