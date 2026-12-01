@@ -91,7 +91,7 @@ services:
       KONG_DATABASE: "off"
       KONG_DECLARATIVE_CONFIG: /home/kong/kong.yml
       KONG_NGINX_WORKER_PROCESSES: "2"                       # OTIMIZ: era auto = 6 workers dentro do limite de CPU
-      KONG_UPSTREAM_KEEPALIVE_IDLE_TIMEOUT: "20"             # < 30s do PostgREST (evita 104 reset)
+      KONG_UPSTREAM_KEEPALIVE_IDLE_TIMEOUT: "10"             # < 30s do PostgREST (evita 104 reset)
       KONG_UPSTREAM_KEEPALIVE_MAX_REQUESTS: "1000"
       KONG_UPSTREAM_KEEPALIVE_POOL_SIZE: "120"               # OTIMIZ
       KONG_NGINX_PROXY_PROXY_NEXT_UPSTREAM: "error timeout http_502"  # OTIMIZ: GET reenviado se a conexão reaproveitada morrer
