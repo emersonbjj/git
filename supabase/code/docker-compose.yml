@@ -222,7 +222,7 @@ services:
       PGRST_DB_USE_LEGACY_GUCS: "false"
       PGRST_APP_SETTINGS_JWT_SECRET: ${JWT_SECRET}
       PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY}
-      PGRST_DB_POOL: "10"                       # OTIMIZ: 20 deixava 21 conexões ociosas (pico real 1-3 ativas) das 100 do Postgres
+      PGRST_DB_POOL: "20"                       # OTIMIZ: 20 deixava 21 conexões ociosas (pico real 1-3 ativas) das 100 do Postgres
       PGRST_DB_POOL_ACQUISITION_TIMEOUT: "10"   # OTIMIZ
       PGRST_DB_POOL_MAX_IDLETIME: "60"          # OTIMIZ
       PGRST_JWT_CACHE_MAX_LIFETIME: "3600"      # OTIMIZ: não revalida o mesmo JWT a cada requisição
