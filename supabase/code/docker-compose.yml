@@ -281,7 +281,10 @@ services:
 
   # To use S3 backed storage: docker compose -f docker-compose.yml -f docker-compose.s3.yml up
   storage:
-    image: supabase/storage-api:v1.22.17
+    # v1.98.7 = versão do compose oficial (2026-12). O schema `storage` de PRD já
+    # tem a migration 0055 (trigger protect_delete, criada no v1.35.0); o v1.22.17
+    # não liga storage.allow_delete_query e TODO remove() falhava com 42501.
+    image: supabase/storage-api:v1.98.7
     restart: unless-stopped
     logging: *default-logging
     deploy:
@@ -319,6 +322,8 @@ services:
       SERVICE_KEY: ${SERVICE_ROLE_KEY}
       POSTGREST_URL: http://rest:3000
       PGRST_JWT_SECRET: ${JWT_SECRET}
+      AUTH_JWT_SECRET: ${JWT_SECRET}   # nome atual (v1.35+); PGRST_* mantido por compatibilidade
+      REQUEST_ALLOW_X_FORWARDED_PATH: "true"
       DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}
       FILE_SIZE_LIMIT: 52428800
       STORAGE_BACKEND: file
