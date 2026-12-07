@@ -468,6 +468,13 @@ services:
       #Public
       PUBLIC_SUPABASE_URL: ${API_EXTERNAL_URL}
 
+     
+      #----- AGENTE DE CHAMADOS
+      TICKET_AGENT_TOKEN: "${TICKET_AGENT_TOKEN}"
+      TICKET_AGENT_GITHUB_REPO: "${TICKET_AGENT_GITHUB_REPO:-emersonbjj/SupportHub}"
+      GITHUB_DISPATCH_TOKEN: "${GITHUB_DISPATCH_TOKEN}"
+      TICKET_AGENT_USER_ID: "${TICKET_AGENT_USER_ID}"
+
     command: [ "start", "--main-service", "/home/deno/functions/main" ]
 
   db:
