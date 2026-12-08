@@ -9,6 +9,9 @@
 # Docker respondia "não existe" e o Kong guardava a resposta negativa em
 # cache. Correção: (1) Kong só sobe com db/auth/realtime/storage saudáveis e
 # rest/functions iniciados; (2) cache negativo de DNS do Kong em 1s.
+#
+# Linhas marcadas com "CA-BILLING" (2026-12-08): a Edge passa a confiar na CA
+# interna do orvion-billing (edge-runtime v1.67.4 não tem Deno.createHttpClient).
 
 name: supabase
 
@@ -398,7 +401,17 @@ services:
         condition: service_healthy
     volumes:
       - ./volumes/functions:/home/deno/functions:Z
+    # CA-BILLING: o edge-runtime v1.67.4 não expõe Deno.createHttpClient, então a CA interna
+    # do orvion-billing só vale pelo trust store. No boot, ORVION_BILLING_CA_CERT vira arquivo
+    # e entra como store "system" (SSL_CERT_FILE); o "mozilla" embutido segue valendo para
+    # Asaas, bancos e npm. Substitui o antigo "command" (o start agora está aqui).
+    entrypoint:
+      - sh
+      - -c
+      - printf '%b' "$$ORVION_BILLING_CA_CERT" > /tmp/orvion-billing-ca.pem && exec edge-runtime start --main-service /home/deno/functions/main
     environment:
+      DENO_TLS_CA_STORE: "mozilla,system"            # CA-BILLING
+      SSL_CERT_FILE: /tmp/orvion-billing-ca.pem      # CA-BILLING
       JWT_SECRET: ${JWT_SECRET}
       SUPABASE_URL: http://kong:8000
       SUPABASE_ANON_KEY: ${ANON_KEY}
@@ -468,14 +481,11 @@ services:
       #Public
       PUBLIC_SUPABASE_URL: ${API_EXTERNAL_URL}
 
-     
       #----- AGENTE DE CHAMADOS
       TICKET_AGENT_TOKEN: "${TICKET_AGENT_TOKEN}"
       TICKET_AGENT_GITHUB_REPO: "${TICKET_AGENT_GITHUB_REPO:-emersonbjj/SupportHub}"
       GITHUB_DISPATCH_TOKEN: "${GITHUB_DISPATCH_TOKEN}"
       TICKET_AGENT_USER_ID: "${TICKET_AGENT_USER_ID}"
-
-    command: [ "start", "--main-service", "/home/deno/functions/main" ]
 
   db:
     image: supabase/postgres:15.8.1.060
