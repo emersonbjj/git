@@ -429,6 +429,7 @@ services:
       ASAAS_API_KEY: "${ASAAS_API_KEY}"
       ASAAS_WEBHOOK_TOKEN: "${ASAAS_WEBHOOK_TOKEN}"
       ENCRYPTION_KEY: "${ENCRYPTION_KEY}"
+      ASAAS_ORVION_ENGINE: "${ASAAS_ORVION_ENGINE}"
 
       # ─── BILLING SERVICE ───
       # Canal assinado (HMAC) + TLS interno ao orvion-billing; mesmo segredo nos dois lados.
