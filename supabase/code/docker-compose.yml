@@ -493,6 +493,11 @@ services:
       OTEL_TRACES_SAMPLE_RATIO: "${OTEL_TRACES_SAMPLE_RATIO}"
       OTEL_ENVIRONMENT: "${OTEL_ENVIRONMENT:-production}"
 
+      #VOZ
+      VOICE_SERVICE_URL: "${VOICE_SERVICE_URL}"
+      VOICE_SHARED_SECRET: "${VOICE_SHARED_SECRET}"
+      VOICE_WS_URL: "${VOICE_WS_URL}"
+
   db:
     image: supabase/postgres:15.8.1.060
     restart: unless-stopped
